@@ -1,0 +1,77 @@
+name: mini-siem
+
+# Duas redes: o laboratório (alvo, tráfego e ataques) não enxerga o banco.
+# Os serviços do SIEM (coletor/motor, API, painel) entram na rede "siem" quando existirem.
+networks:
+  lab:
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24  # IPs fixos: simuladores .11-.13, atacante .66 (reservado)
+  siem:
+
+volumes:
+  nginx-logs:  # o nginx escreve; o coletor montará só leitura (:ro)
+  pgdata:
+
+x-simulator: &simulator
+  build: ./lab/simulator
+  restart: unless-stopped
+  depends_on: [nginx]
+  environment: &sim-env
+    TARGET: http://nginx
+    SEED: ${SEED:-42}
+    BAIT_USER: ${BAIT_USER:-admin}
+    BAIT_PASSWORD: ${BAIT_PASSWORD:?defina BAIT_PASSWORD no .env}
+
+services:
+  app:
+    build: ./lab/app
+    restart: unless-stopped
+    environment:
+      BAIT_USER: ${BAIT_USER:-admin}
+      BAIT_PASSWORD: ${BAIT_PASSWORD:?defina BAIT_PASSWORD no .env}
+    networks: [lab]
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    volumes:
+      - ./lab/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx-logs:/var/log/nginx/siem
+    ports:
+      - "127.0.0.1:8080:80"  # só localhost
+    networks:
+      lab:
+        ipv4_address: 10.77.0.10
+
+  sim-browse:
+    <<: *simulator
+    environment: { <<: *sim-env, PROFILE: browse }
+    networks: { lab: { ipv4_address: 10.77.0.11 } }
+
+  sim-search:
+    <<: *simulator
+    environment: { <<: *sim-env, PROFILE: search }
+    networks: { lab: { ipv4_address: 10.77.0.12 } }
+
+  sim-login:
+    <<: *simulator
+    environment: { <<: *sim-env, PROFILE: login }
+    networks: { lab: { ipv4_address: 10.77.0.13 } }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: siem
+      POSTGRES_USER: ${POSTGRES_USER:-siem_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d siem"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [siem]
