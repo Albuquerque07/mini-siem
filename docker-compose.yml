@@ -10,7 +10,7 @@ networks:
   siem:
 
 volumes:
-  nginx-logs:  # o nginx escreve; o coletor montará só leitura (:ro)
+  nginx-logs:  # o nginx escreve; o coletor lê (:ro)
   pgdata:
 
 x-simulator: &simulator
@@ -96,6 +96,19 @@ services:
     environment: *siem-db-admin
     depends_on:
       db: { condition: service_healthy }
+    networks: [siem]
+
+  collector:
+    build: { context: ., target: runtime }
+    command: ["python", "-m", "siem.collector"]
+    restart: unless-stopped
+    environment:
+      <<: *siem-db
+      SIEM_INGEST_PASSWORD: ${SIEM_INGEST_PASSWORD:?defina SIEM_INGEST_PASSWORD no .env}
+    volumes:
+      - nginx-logs:/var/log/nginx/siem:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     networks: [siem]
 
   # make test-db
