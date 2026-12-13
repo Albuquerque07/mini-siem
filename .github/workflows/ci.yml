@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: docker-compose.yml válido
-        run: cp .env.example .env && docker compose config --quiet
+        run: make env && docker compose config --quiet
 
   gitleaks:
     runs-on: ubuntu-latest

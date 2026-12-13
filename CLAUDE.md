@@ -1,17 +1,21 @@
 # mini-siem
 
-SIEM didático para tráfego web. O caminho é log JSON do nginx → coletor → evento ECS → PostgreSQL → regras YAML → alertas e incidentes. A triagem acontece num painel autenticado. Escopo e prazo: v1 até 12/12/2026 (ver `README.md` para o roadmap da v2).
+SIEM para tráfego web. O caminho é log JSON do nginx → coletor → evento ECS → PostgreSQL → regras YAML → alertas e incidentes. A triagem acontece num painel autenticado. Roadmap da v2 no `README.md`.
 
-## Zonas
+## Estrutura
 
-O projeto é de aprendizado. O Rafael escreve o **núcleo** à mão, e a IA atua como tutora nele.
+- `siem/`: coletor (`collector/`), normalizador (`normalize/`), motor de regras (`engine/`) e acesso ao banco (`store/`)
+- `rules/`: regras de detecção em YAML, uma por arquivo, com técnica MITRE
+- `db/migrations/`: esquema versionado; `db/roles.sql`: usuários com privilégio mínimo
+- `api/` (FastAPI) e `dashboard/` (Next.js): triagem autenticada
+- `lab/`: nginx, aplicação-isca, simulador e cenários de ataque
+- `tests/detection/fixtures/`: casos positivo e negativo por regra. A IA sugere casos; quem decide o que uma regra deve pegar é o autor.
 
-| Zona | Pastas | Papel da IA |
-|---|---|---|
-| Núcleo | `siem/`, `rules/`, esquema SQL e queries, `expected.yml` dos cenários | Não escreve. Explica, dá dicas, revisa, aponta bugs. O hook `.claude/hooks/guard-core.sh` bloqueia Edit/Write aqui; não contorne por Bash, cópia ou outro caminho. |
-| Periferia | `lab/`, `api/`, `dashboard/`, `db/migrations/` (mecânica), `scripts/`, `tests/` (exceto fixtures de detecção), CI, docs | Escreve, sempre explicando as decisões. |
+## Modo de trabalho
 
-Fixtures de detecção (`tests/detection/fixtures/`) são esperadas pelo Rafael: a IA pode sugerir, mas não decide o que uma regra deve ou não pegar.
+- Uma parte do núcleo por vez, seguida de um resumo dos conceitos-chave para estudo.
+- Comentários só onde explicam o porquê de algo não óbvio; nada que repita o código.
+- Commits só quando o autor pedir.
 
 ## Comandos
 
@@ -30,4 +34,4 @@ Fixtures de detecção (`tests/detection/fixtures/`) são esperadas pelo Rafael:
 
 - Python 3.12, mypy strict, ruff. Código e comentários em português; README em inglês.
 - Nada pela metade na `main`: ou o item está completo (código, teste, doc), ou não entra.
-- Diário em `docs/diario/DD-MM-AAAA.md`, escrito pelo Rafael.
+- Diário em `docs/diario/DD-MM-AAAA.md`: escrito pelo autor, a IA não edita.
