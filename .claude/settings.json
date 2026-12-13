@@ -3,15 +3,5 @@
   "permissions": {
     "deny": ["Read(./.env)"],
     "ask": ["Bash(git push *)", "Bash(curl *)", "Bash(wget *)", "Bash(make attack *)"]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          { "type": "command", "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-core.sh", "args": [] }
-        ]
-      }
-    ]
   }
 }

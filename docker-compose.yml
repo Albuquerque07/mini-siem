@@ -23,6 +23,19 @@ x-simulator: &simulator
     BAIT_USER: ${BAIT_USER:-admin}
     BAIT_PASSWORD: ${BAIT_PASSWORD:?defina BAIT_PASSWORD no .env}
 
+x-siem-db: &siem-db
+  POSTGRES_HOST: db
+  POSTGRES_DB: siem
+
+# Todas as credenciais: só para o migrate e os testes de privilégio.
+x-siem-db-admin: &siem-db-admin
+  <<: *siem-db
+  POSTGRES_USER: ${POSTGRES_USER:-siem_admin}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+  SIEM_INGEST_PASSWORD: ${SIEM_INGEST_PASSWORD:?defina SIEM_INGEST_PASSWORD no .env}
+  SIEM_ENGINE_PASSWORD: ${SIEM_ENGINE_PASSWORD:?defina SIEM_ENGINE_PASSWORD no .env}
+  SIEM_API_PASSWORD: ${SIEM_API_PASSWORD:?defina SIEM_API_PASSWORD no .env}
+
 services:
   app:
     build: ./lab/app
@@ -74,4 +87,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    networks: [siem]
+
+  migrate:
+    build: { context: ., target: runtime }
+    command: ["python", "scripts/migrate.py"]
+    restart: "no"
+    environment: *siem-db-admin
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [siem]
+
+  # make test-db
+  db-tests:
+    profiles: [test]
+    build: { context: ., target: test }
+    command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "tests/db"]
+    environment: *siem-db-admin
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     networks: [siem]
