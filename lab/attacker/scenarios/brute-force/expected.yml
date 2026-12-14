@@ -1,0 +1,6 @@
+scenario: brute-force
+tool: hydra
+description: Tentativas repetidas de login contra a isca até acertar a senha.
+expect:
+  rules: [R03]
+  incident: null

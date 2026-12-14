@@ -15,6 +15,7 @@ USER siem
 FROM runtime AS test
 USER root
 COPY requirements-dev.txt pyproject.toml ./
+COPY api/ api/
 RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY tests/ tests/
 COPY lab/ lab/

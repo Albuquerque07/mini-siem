@@ -1,0 +1,6 @@
+scenario: spike
+tool: script próprio
+description: Rajada paralela de requisições, bem acima de 25 por segundo.
+expect:
+  rules: [R07]
+  incident: null

@@ -6,14 +6,21 @@ PY := .venv/bin/python
 # usam valores descartáveis (variável de ambiente tem precedência sobre o .env).
 NO_SECRETS := $(shell sed -n 's/^\([A-Z_]*_PASSWORD\)=.*/\1=nao-usada/p' .env.example)
 
-.PHONY: help env up down clean ps logs tail migrate venv lint fmt typecheck test test-db ci
+.PHONY: help env env-update up down clean ps logs tail migrate venv lint fmt typecheck test test-db attack attack-all coverage e2e ci
 
 help: ## Lista os comandos
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 env: ## Cria o .env com senhas aleatórias (não sobrescreve)
 	@test -f .env && echo ".env já existe, nada feito" || { \
 	  python3 scripts/make_env.py .env.example > .env && chmod 600 .env && echo ".env criado"; }
+
+env-update: ## Acrescenta ao .env as variáveis novas do .env.example (não altera as existentes)
+	@test -f .env || { echo "falta o .env: rode 'make env'"; exit 1; }
+	@novas="$$(python3 scripts/make_env.py .env.example --missing .env)"; \
+	  if [ -n "$$novas" ]; then printf '%s\n' "$$novas" >> .env && \
+	    echo "acrescentadas: $$(printf '%s\n' "$$novas" | cut -d= -f1 | tr '\n' ' ')"; \
+	  else echo "nada a acrescentar"; fi
 
 up: ## Sobe o ambiente
 	@test -f .env || { echo "falta o .env: rode 'make env'"; exit 1; }
@@ -54,7 +61,20 @@ typecheck: ## Mypy
 test: ## Testes unitários e de detecção
 	$(PY) -m pytest
 
+attack-all: ## Roda todos os cenários de ataque contra o laboratório
+	$(COMPOSE) --profile attack run --rm --build attacker all
+
+attack: ## Roda um cenário: make attack name=sqli
+	@test -n "$(name)" || { echo "uso: make attack name=<cenário>"; exit 1; }
+	$(COMPOSE) --profile attack run --rm --build attacker $(name)
+
+coverage: ## Gera reports/coverage.md a partir do que os ataques produziram
+	$(COMPOSE) --profile attack run --rm --build coverage
+
 test-db: ## Testes contra o banco real (privilégios e restrições)
 	$(COMPOSE) --profile test run --rm --build db-tests
+
+e2e: ## Teste end-to-end local: sobe, ataca e confere a cobertura (precisa de Docker)
+	bash scripts/e2e.sh
 
 ci: lint typecheck test ## Tudo que o CI roda (menos gitleaks)

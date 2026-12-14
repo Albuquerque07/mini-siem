@@ -1,0 +1,8 @@
+id: C02
+name: Reconhecimento seguido de ataque
+type: sequence
+severity: critica
+mitre: [T1595, T1110, T1190]
+first: [R05, R06]
+then: [R03, R04]
+within: 30m

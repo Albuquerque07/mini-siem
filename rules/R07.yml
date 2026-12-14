@@ -1,0 +1,8 @@
+id: R07
+name: Pico de requisições
+type: threshold
+severity: media
+mitre: T1499
+window: 1s
+# Os simuladores fazem no máximo 2 req/s cada.
+threshold: 25

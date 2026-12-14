@@ -1,0 +1,16 @@
+id: R04
+name: Tentativa de SQLi na URL
+type: pattern
+severity: alta
+mitre: T1190
+# As duas decodificações: payload codificado duas vezes (%2527) só aparece na segunda.
+fields: [url_decoded, url_decoded2]
+patterns:
+  - "'\\s*(or|and)\\s+'?\\w+'?\\s*=\\s*'?\\w+"     # ' OR 1=1 / ' or 'a'='a
+  - "\\b(and|or)\\s+\\d+\\s*=\\s*\\d+"              # AND 1234=1234 (sqlmap, booleano)
+  - "\\bunion\\b[\\s\\S]{0,40}\\bselect\\b"
+  - "\\b(sleep|pg_sleep|benchmark|waitfor\\s+delay)\\s*[(']"
+  - "'\\s*(--|#|/\\*)"
+  - ";\\s*(drop|delete|insert|update|select)\\s"
+  - "\\b(information_schema|pg_catalog|sysobjects)\\b"
+  - "\\border\\s+by\\s+\\d+\\s*(--|#)"

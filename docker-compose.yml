@@ -111,6 +111,69 @@ services:
       migrate: { condition: service_completed_successfully }
     networks: [siem]
 
+  engine:
+    build: { context: ., target: runtime }
+    command: ["python", "-m", "siem.engine"]
+    restart: unless-stopped
+    environment:
+      <<: *siem-db
+      SIEM_ENGINE_PASSWORD: ${SIEM_ENGINE_PASSWORD:?defina SIEM_ENGINE_PASSWORD no .env}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [siem]
+
+  # Sem porta no host: o navegador fala só com o painel, que repassa /api para cá.
+  api:
+    build: ./api
+    restart: unless-stopped
+    environment:
+      <<: *siem-db
+      SIEM_API_PASSWORD: ${SIEM_API_PASSWORD:?defina SIEM_API_PASSWORD no .env}
+      DASHBOARD_USER: ${DASHBOARD_USER:-analista}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?defina DASHBOARD_PASSWORD no .env}
+      TRUST_PROXY: "true"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [siem]
+
+  dashboard:
+    build: ./dashboard
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"  # só localhost
+    depends_on: [api]
+    networks: [siem]
+
+  # Cenários de ataque (perfil "attack"): roda só com make attack-all / make attack.
+  # Fica na rede lab, com o IP .66; não alcança o banco.
+  attacker:
+    profiles: [attack]
+    build: ./lab/attacker
+    environment:
+      TARGET: http://nginx
+      BAIT_USER: ${BAIT_USER:-admin}
+      BAIT_PASSWORD: ${BAIT_PASSWORD:?defina BAIT_PASSWORD no .env}
+      REPORTS_DIR: /reports
+    volumes:
+      - ./reports:/reports
+    depends_on: [nginx]
+    networks:
+      lab: { ipv4_address: 10.77.0.66 }
+
+  # Relatório de cobertura: lê o banco e os tempos de ataque; escreve reports/coverage.md.
+  coverage:
+    profiles: [attack]
+    build: { context: ., target: runtime }
+    command: ["python", "scripts/coverage_report.py"]
+    environment: *siem-db-admin
+    volumes:
+      - ./reports:/app/reports
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [siem]
+
   # make test-db
   db-tests:
     profiles: [test]

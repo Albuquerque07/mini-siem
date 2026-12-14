@@ -1,0 +1,11 @@
+id: R05
+name: Varredura de rotas
+type: threshold
+severity: media
+mitre: T1595.003
+match:
+  status: 404
+# Caminhos distintos: o mesmo favicon inexistente pedido 100 vezes não é varredura.
+distinct: url_path
+window: 60s
+threshold: 20
