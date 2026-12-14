@@ -1,10 +1,10 @@
 -- Usuários com privilégio mínimo. Declarativo: revoga tudo e concede de novo a cada
 -- `make migrate`, então rodar duas vezes dá o mesmo resultado. Senhas vêm do .env (migrate.py).
 --
---                  events     rejected  checkpoints  alerts        incidents     audit_log
---   siem_ingest    I          I         S I U (rls)  -             -             -
---   siem_engine    S          -         S I U (rls)  S I U(motor)  S I U(motor)  -
---   siem_api       S          -         -            S U(triagem)  S U(triagem)  S I
+--                  events     rejected  checkpoints  alerts        incidents     *_hits  audit_log
+--   siem_ingest    I          I         S I U (rls)  -             -             -       -
+--   siem_engine    S          -         S I U (rls)  S I U(motor)  S I U(motor)  I       -
+--   siem_api       S          -         -            S U(triagem)  S U(triagem)  -       S I
 --
 -- Ninguém tem DELETE.
 
@@ -45,6 +45,7 @@ GRANT SELECT, INSERT ON alerts, incidents TO siem_engine;
 GRANT UPDATE (last_seen, hit_count, last_event_id, incident_id, updated_at)
     ON alerts TO siem_engine;
 GRANT UPDATE (last_seen, updated_at) ON incidents TO siem_engine;
+GRANT INSERT ON alert_hits, incident_hits TO siem_engine;
 
 -- painel: muda só a triagem, nunca o que foi detectado
 GRANT SELECT ON events, alerts, incidents TO siem_api;

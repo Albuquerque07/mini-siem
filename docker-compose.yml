@@ -131,7 +131,6 @@ services:
       SIEM_API_PASSWORD: ${SIEM_API_PASSWORD:?defina SIEM_API_PASSWORD no .env}
       DASHBOARD_USER: ${DASHBOARD_USER:-analista}
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?defina DASHBOARD_PASSWORD no .env}
-      TRUST_PROXY: "true"
     depends_on:
       migrate: { condition: service_completed_successfully }
     networks: [siem]
@@ -170,6 +169,7 @@ services:
     environment: *siem-db-admin
     volumes:
       - ./reports:/app/reports
+      - ./lab/attacker/scenarios:/app/lab/attacker/scenarios:ro  # expected.yml; fora da imagem
     depends_on:
       db: { condition: service_healthy }
     networks: [siem]

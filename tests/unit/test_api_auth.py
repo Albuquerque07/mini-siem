@@ -1,4 +1,5 @@
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from siem_api import auth as auth_module
@@ -25,6 +26,19 @@ def test_lockout_after_many_failures(auth: Auth) -> None:
     for _ in range(auth_module.MAX_FAILURES):
         auth.verify("analista", "errada")
     assert auth.locked()
+
+
+def test_attempt_refuses_even_the_right_password_while_locked(auth: Auth) -> None:
+    assert auth.attempt("analista", "s3nha-forte") == "ok"
+    for _ in range(auth_module.MAX_FAILURES):
+        assert auth.attempt("analista", "errada") == "falha"
+    assert auth.attempt("analista", "s3nha-forte") == "bloqueado"
+
+
+def test_concurrent_attempts_do_not_exceed_the_limit(auth: Auth) -> None:
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: auth.attempt("analista", "errada"), range(20)))
+    assert results.count("falha") == auth_module.MAX_FAILURES
 
 
 def test_sessions(auth: Auth) -> None:

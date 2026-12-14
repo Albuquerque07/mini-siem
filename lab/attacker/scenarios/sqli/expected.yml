@@ -3,4 +3,4 @@ tool: sqlmap
 description: Payloads de SQLi na URL de busca, com e sem codificação.
 expect:
   rules: [R04]      # R06 também dispara (User-Agent do sqlmap)
-  incident: null
+  incident: null    # R06 + R04 vêm da mesma ferramenta: não é reconhecimento seguido de ataque

@@ -38,3 +38,4 @@ class IncidentHit:
     correlation_id: str
     source_ip: str
     ts: datetime
+    event_id: int

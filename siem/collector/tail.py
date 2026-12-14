@@ -34,14 +34,26 @@ class Collector:
         self.name = f"collector:{path}"
         checkpoint = store.load_checkpoint(self.name)
         self.position = checkpoint.position if checkpoint else 0
+        self.inode = checkpoint.inode if checkpoint else None
 
     def poll(self) -> int:
         """Processa um lote do que houver de novo. Devolve quantas linhas consumiu."""
         try:
-            size = self.path.stat().st_size
+            st = self.path.stat()
         except FileNotFoundError:
             return 0
+        size = st.st_size
 
+        # Recomeçar do zero não duplica: o banco ignora request_id repetido.
+        if self.inode is not None and st.st_ino != self.inode:
+            log.warning(
+                "%s foi trocado (inode %d -> %d): recomeçando do início",
+                self.path,
+                self.inode,
+                st.st_ino,
+            )
+            self.position = 0
+        self.inode = st.st_ino
         if size < self.position:
             log.warning(
                 "%s encolheu (%d < %d): recomeçando do início", self.path, size, self.position
@@ -73,7 +85,7 @@ class Collector:
 
         new_position = self.position + consumed
         self.store.commit_batch(
-            self.name, str(self.path), events, rejected, Checkpoint(new_position, size)
+            self.name, str(self.path), events, rejected, Checkpoint(new_position, st.st_ino)
         )
         # Só avança na memória depois do commit: se ele falhar, o lote é relido.
         self.position = new_position

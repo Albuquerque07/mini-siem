@@ -129,6 +129,19 @@ def test_truncated_file_starts_over(log: Path) -> None:
     assert collector.position == log.stat().st_size
 
 
+def test_replaced_file_starts_over_even_if_larger(log: Path) -> None:
+    store = FakeStore()
+    append(log, b"".join(nginx_line() for _ in range(2)))
+    drain(Collector(log, store))
+    # Rotação com o coletor parado: o arquivo novo já passou da posição salva.
+    rotated = log.with_suffix(".1")
+    log.rename(rotated)
+    append(log, b"".join(nginx_line() for _ in range(5)))
+    rotated.unlink()
+    drain(Collector(log, store))
+    assert len(store.events) == 7
+
+
 def test_line_longer_than_a_batch_does_not_block(log: Path) -> None:
     store = FakeStore()
     append(log, b"x" * 1000 + b"\n" + nginx_line())

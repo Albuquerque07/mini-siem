@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -12,6 +13,9 @@ from typing import Any
 from urllib.parse import unquote_plus
 
 REQUEST_ID = re.compile(r"^[0-9a-f]{32}$")
+# Limites das colunas: valor maior derrubaria o coletor no INSERT, em loop.
+MAX_DURATION_MS = 2**31 - 1  # events.duration_ms é integer
+MAX_BIGINT = 2**63 - 1
 
 
 class InvalidLine(ValueError):
@@ -84,7 +88,7 @@ def parse_line(raw: bytes) -> Event:
         url_decoded2=_clean(decoded2),
         url_path=_clean(uri.partition("?")[0]),
         status=_int(data, "status", 100, 599),
-        response_bytes=_int(data, "body_bytes_sent", 0, None),
+        response_bytes=_int(data, "body_bytes_sent", 0, MAX_BIGINT),
         duration_ms=_duration_ms(data),
         user_agent=_text(data, "user_agent"),
         referer=_text(data, "referer"),
@@ -155,6 +159,15 @@ def _timestamp(data: dict[str, Any]) -> datetime:
 
 def _duration_ms(data: dict[str, Any]) -> int:
     value = _field(data, "request_time")
-    if not isinstance(value, int | float) or isinstance(value, bool) or value < 0:
+    # json.loads aceita NaN e Infinity, que fariam o round() levantar exceção fora de InvalidLine.
+    if (
+        not isinstance(value, int | float)
+        or isinstance(value, bool)
+        or not math.isfinite(value)
+        or value < 0
+    ):
         raise InvalidLine("campo inválido: request_time")
-    return round(value * 1000)
+    ms = round(value * 1000)
+    if ms > MAX_DURATION_MS:
+        raise InvalidLine("campo fora do intervalo: request_time")
+    return ms

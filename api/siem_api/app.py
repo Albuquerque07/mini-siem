@@ -35,7 +35,6 @@ class Settings:
     user: str
     password: str
     cookie_secure: bool
-    trust_proxy: bool
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -48,7 +47,6 @@ class Settings:
             user=os.environ["DASHBOARD_USER"],
             password=os.environ["DASHBOARD_PASSWORD"],
             cookie_secure=os.environ.get("COOKIE_SECURE", "false") == "true",
-            trust_proxy=os.environ.get("TRUST_PROXY", "false") == "true",
         )
 
 
@@ -94,16 +92,12 @@ def create_app(settings: Settings, db_password: str) -> FastAPI:
             yield c
 
     def client_ip(request: Request) -> str | None:
-        # Atrás do painel, o IP da conexão é o do contêiner do Next.js.
-        forwarded = request.headers.get("x-forwarded-for")
-        if settings.trust_proxy and forwarded:
-            candidate = forwarded.split(",")[0].strip()
-        else:
-            candidate = request.client.host if request.client else ""
-        # Cabeçalho forjado não pode quebrar a gravação da auditoria (coluna inet).
+        # O IP da conexão (o contêiner do painel), não o X-Forwarded-For: o Next.js repassa
+        # o cabeçalho que o navegador mandar, então ele forjaria o IP da auditoria.
+        candidate = request.client.host if request.client else ""
         try:
             return str(ipaddress.ip_address(candidate))
-        except ValueError:
+        except ValueError:  # o TestClient usa "testclient"
             return None
 
     def current_user(siem_session: Annotated[str | None, Cookie()] = None) -> str:
@@ -122,9 +116,10 @@ def create_app(settings: Settings, db_password: str) -> FastAPI:
     @app.post("/api/login")
     def login(body: Login, request: Request, response: Response, db: Db) -> dict[str, str]:
         ip = client_ip(request)
-        if auth.locked():
+        result = auth.attempt(body.username, body.password)
+        if result == "bloqueado":
             raise HTTPException(429, "muitas tentativas; aguarde alguns minutos")
-        if not auth.verify(body.username, body.password):
+        if result == "falha":
             queries.audit(db, body.username[:100], "login_falha", ip)
             raise HTTPException(401, "usuário ou senha inválidos")
         queries.audit(db, body.username, "login_ok", ip)
@@ -180,8 +175,15 @@ def create_app(settings: Settings, db_password: str) -> FastAPI:
         return row
 
     @app.get("/api/incidents")
-    def incidents(_: User, db: Db, status: Status | None = None) -> dict[str, Any]:
-        return {"items": queries.list_incidents(db, status)}
+    def incidents(
+        _: User,
+        db: Db,
+        status: Status | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        rows, total = queries.list_incidents(db, status, limit, offset)
+        return {"items": rows, "total": total}
 
     @app.get("/api/incidents/{incident_id}")
     def incident(incident_id: int, _: User, db: Db) -> Any:

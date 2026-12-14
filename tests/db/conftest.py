@@ -85,6 +85,15 @@ def event_id(admin: Conn, ip: str) -> Iterator[int]:
     ).fetchone()
     assert row is not None
     yield int(row[0])
+    admin.execute(
+        "DELETE FROM alert_hits WHERE alert_id IN (SELECT id FROM alerts WHERE source_ip = %s)",
+        (ip,),
+    )
+    admin.execute(
+        "DELETE FROM incident_hits"
+        " WHERE incident_id IN (SELECT id FROM incidents WHERE source_ip = %s)",
+        (ip,),
+    )
     admin.execute("DELETE FROM alerts WHERE source_ip = %s", (ip,))
     admin.execute("DELETE FROM incidents WHERE source_ip = %s", (ip,))
     admin.execute("DELETE FROM events WHERE source_ip = %s", (ip,))

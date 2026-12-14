@@ -89,6 +89,10 @@ def test_bad_request_with_empty_method_is_an_event() -> None:
         (line(msec="ontem"), "msec"),
         (line(msec="1e30"), "msec"),
         (line(request_time=-1), "request_time"),
+        (line(request_time=float("nan")), "request_time"),
+        (line(request_time=float("inf")), "request_time"),
+        (line(request_time=1e12), "request_time"),
+        (line(body_bytes_sent=2**63), "body_bytes_sent"),
         (line(user_agent=None), "user_agent"),
     ],
 )

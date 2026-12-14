@@ -3,4 +3,4 @@ tool: hydra
 description: Tentativas repetidas de login contra a isca até acertar a senha.
 expect:
   rules: [R03]
-  incident: null
+  incident: null    # R06 + R03 vêm da mesma ferramenta: não é reconhecimento seguido de ataque

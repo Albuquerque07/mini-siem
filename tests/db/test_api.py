@@ -24,7 +24,6 @@ def client() -> Iterator[TestClient]:
         user=USER,
         password=PASSWORD,
         cookie_secure=False,
-        trust_proxy=False,
     )
     app = create_app(settings, os.environ["SIEM_API_PASSWORD"])
     with TestClient(app) as c:
@@ -62,10 +61,17 @@ def test_login_cookie_is_httponly_and_samesite(client: TestClient, admin: Conn) 
 def test_failed_login_is_audited(client: TestClient, admin: Conn) -> None:
     name = f"intruso-{uuid.uuid4().hex[:6]}"
     try:
-        resp = client.post("/api/login", json={"username": name, "password": "x"})
+        resp = client.post(
+            "/api/login",
+            json={"username": name, "password": "x"},
+            headers={"x-forwarded-for": "203.0.113.7"},
+        )
         assert resp.status_code == 401
-        row = admin.execute("SELECT action FROM audit_log WHERE actor = %s", (name,)).fetchone()
-        assert row == ("login_falha",)
+        row = admin.execute(
+            "SELECT action, source_ip FROM audit_log WHERE actor = %s", (name,)
+        ).fetchone()
+        # O IP vem da conexão; o cabeçalho é do cliente e não entra na auditoria.
+        assert row == ("login_falha", None)
     finally:
         admin.execute("DELETE FROM audit_log WHERE actor = %s", (name,))
 
@@ -107,6 +113,13 @@ def test_triage_flow_is_audited(logged: TestClient, admin: Conn, alert_id: int) 
         admin.execute(
             "DELETE FROM audit_log WHERE entity = 'alert' AND entity_id = %s", (alert_id,)
         )
+
+
+def test_incidents_are_paginated(logged: TestClient) -> None:
+    body = logged.get("/api/incidents?limit=1").json()
+    assert len(body["items"]) <= 1
+    assert body["total"] >= len(body["items"])
+    assert logged.get("/api/incidents?limit=0").status_code == 422
 
 
 def test_unknown_alert_is_404(logged: TestClient) -> None:
