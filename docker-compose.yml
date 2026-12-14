@@ -174,12 +174,41 @@ services:
       db: { condition: service_healthy }
     networks: [siem]
 
+  # Banco efêmero só para os testes: os testes de banco inserem e apagam eventos, e o
+  # motor vivo leria os de teste e cairia ao gravar um alerta cujo evento já sumiu.
+  # Dados em tmpfs, isolados do volume de produção e descartados com o contêiner.
+  db-test:
+    profiles: [test]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: siem
+      POSTGRES_USER: ${POSTGRES_USER:-siem_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d siem"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [siem]
+
+  migrate-test:
+    profiles: [test]
+    build: { context: ., target: runtime }
+    command: ["python", "scripts/migrate.py"]
+    restart: "no"
+    environment: { <<: *siem-db-admin, POSTGRES_HOST: db-test }
+    depends_on:
+      db-test: { condition: service_healthy }
+    networks: [siem]
+
   # make test-db
   db-tests:
     profiles: [test]
     build: { context: ., target: test }
     command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "tests/db"]
-    environment: *siem-db-admin
+    environment: { <<: *siem-db-admin, POSTGRES_HOST: db-test }
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      migrate-test: { condition: service_completed_successfully }
     networks: [siem]

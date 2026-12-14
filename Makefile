@@ -72,8 +72,10 @@ attack: ## Roda um cenário: make attack name=sqli
 coverage: ## Gera reports/coverage.md a partir do que os ataques produziram
 	$(COMPOSE) --profile attack run --rm --build --user "$$(id -u):$$(id -g)" coverage
 
-test-db: ## Testes contra o banco real (privilégios e restrições)
-	$(COMPOSE) --profile test run --rm --build db-tests
+test-db: ## Testes de banco em Postgres efêmero isolado (privilégios e restrições)
+	@$(COMPOSE) --profile test run --rm --build db-tests; st=$$?; \
+	  $(NO_SECRETS) $(COMPOSE) --profile test rm -fsv db-test migrate-test >/dev/null 2>&1 || true; \
+	  exit $$st
 
 e2e: ## Teste end-to-end local: sobe, ataca e confere a cobertura (precisa de Docker)
 	bash scripts/e2e.sh
