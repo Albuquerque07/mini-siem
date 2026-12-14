@@ -1,0 +1,13 @@
+id: R03
+name: Força bruta no login web
+type: threshold
+severity: alta
+mitre: T1110.001
+match:
+  http_method: POST
+  url_path: /login
+  status: 401
+window: 60s
+# O simulador de login erra em média 3,4 vezes por minuto; com limiar 10 ele disparou
+# por acaso em horas de tráfego. 20 fica fora do alcance dele e muito abaixo do Hydra.
+threshold: 20

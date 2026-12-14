@@ -1,0 +1,6 @@
+scenario: scan
+tool: ffuf
+description: Varredura de rotas conhecidas; muitos 404 em caminhos distintos.
+expect:
+  rules: [R05]      # R06 também dispara (User-Agent do ffuf)
+  incident: null

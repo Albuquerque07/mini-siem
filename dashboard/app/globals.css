@@ -1,0 +1,42 @@
+:root {
+  --bg: #f7f7f5;
+  --fg: #1d1d1b;
+  --muted: #6b6b66;
+  --line: #e2e2dc;
+  --card: #ffffff;
+  --accent: #2b5fd9;
+  --alta: #c2410c;
+  --critica: #b91c1c;
+  --media: #a16207;
+  --baixa: #4d7c0f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+header { display: flex; gap: 24px; align-items: center; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+header strong { margin-right: 12px; }
+header a { color: var(--fg); text-decoration: none; }
+header a:hover { color: var(--accent); }
+header .spacer { flex: 1; }
+main { padding: 24px; max-width: 1200px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 16px; }
+h2 { font-size: 16px; margin: 24px 0 8px; }
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+td.wrap { word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px; }
+a { color: var(--accent); }
+form.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid currentColor; }
+.sev-critica { color: var(--critica); } .sev-alta { color: var(--alta); }
+.sev-media { color: var(--media); } .sev-baixa { color: var(--baixa); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.grid { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+.grid dt { color: var(--muted); }
+.grid dd { margin: 0; }
+.muted { color: var(--muted); }
+.error { color: var(--critica); }
+.login { max-width: 320px; margin: 80px auto; display: flex; flex-direction: column; gap: 10px; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }

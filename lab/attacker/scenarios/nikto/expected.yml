@@ -1,0 +1,6 @@
+scenario: nikto
+tool: nikto
+description: Varredura do Nikto; User-Agent conhecido e muitos caminhos inexistentes.
+expect:
+  rules: [R06]      # R05 também pode disparar (404 em caminhos distintos)
+  incident: null

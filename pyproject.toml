@@ -19,11 +19,12 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "A", "SIM"]
 [tool.mypy]
 strict = true
 # Cresce conforme o código chega: siem/, api/, scripts/
-files = ["siem", "lab/app", "lab/simulator", "scripts", "tests"]
-mypy_path = ["lab/app", "lab/simulator"]
+files = ["siem", "api/siem_api", "lab/app", "lab/simulator", "scripts", "tests"]
+mypy_path = ["api", "lab/app", "lab/simulator"]
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "lab/app", "lab/simulator"]
+pythonpath = [".", "api", "lab/app", "lab/simulator"]
 addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:starlette.testclient"]

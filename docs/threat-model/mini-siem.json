@@ -1,0 +1,155 @@
+{
+  "version": "2.1.0",
+  "summary": {
+    "title": "mini-siem",
+    "owner": "",
+    "description": "Threat model of the v1 SIEM: nginx access logs become ECS events in PostgreSQL; a rule engine raises alerts and incidents; an authenticated dashboard drives triage. The lab (exposed app, traffic and attacks) is isolated from the SIEM network.",
+    "id": 0
+  },
+  "detail": {
+    "contributors": [],
+    "reviewer": "",
+    "diagramTop": 0,
+    "threatTop": 8,
+    "diagrams": [
+      {
+        "id": "pipeline",
+        "title": "Ingestion and triage pipeline",
+        "diagramType": "STRIDE",
+        "placeholder": "nginx log to alerts and incidents",
+        "thumbnail": "./public/content/images/thumbnail.stride.jpg",
+        "version": "2.1.0",
+        "cells": [
+          {
+            "position": { "x": 40, "y": 40 },
+            "size": { "width": 500, "height": 560 },
+            "shape": "trust-boundary-box",
+            "zIndex": 1,
+            "data": { "name": "Lab network (10.77.0.0/24)", "type": "tm.BoundaryBox", "hasOpenThreats": false, "isTrustBoundary": true },
+            "id": "boundary-lab"
+          },
+          {
+            "position": { "x": 620, "y": 40 },
+            "size": { "width": 540, "height": 560 },
+            "shape": "trust-boundary-box",
+            "zIndex": 1,
+            "data": { "name": "SIEM network", "type": "tm.BoundaryBox", "hasOpenThreats": false, "isTrustBoundary": true },
+            "id": "boundary-siem"
+          },
+          {
+            "position": { "x": 80, "y": 80 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "actor",
+            "zIndex": 2,
+            "data": { "name": "Attacker", "type": "tm.Actor", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-spoof-ua", "title": "Scanner hides behind a benign User-Agent", "status": "Mitigated", "severity": "Medium", "type": "Spoofing", "description": "An attacker sets a browser-like User-Agent so R06 does not match.", "mitigation": "R06 is one signal among several; R03/R04/R05/R07 detect the behavior regardless of User-Agent, and C02 correlates recon with attack.", "modelType": "STRIDE" }
+            ] },
+            "id": "actor-attacker"
+          },
+          {
+            "position": { "x": 80, "y": 480 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "actor",
+            "zIndex": 2,
+            "data": { "name": "Analyst", "type": "tm.Actor", "outOfScope": false, "hasOpenThreats": false },
+            "id": "actor-analyst"
+          },
+          {
+            "position": { "x": 300, "y": 80 },
+            "size": { "width": 140, "height": 100 },
+            "shape": "process",
+            "zIndex": 2,
+            "data": { "name": "nginx", "type": "tm.Process", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-log-inject", "title": "Log injection via URL or User-Agent", "status": "Mitigated", "severity": "High", "type": "Tampering", "description": "Attacker embeds quotes, control bytes or newlines to break the JSON log or forge fields.", "mitigation": "nginx logs with escape=json; the normalizer neutralizes null bytes and invalid UTF-8 and keeps the raw line.", "modelType": "STRIDE" }
+            ] },
+            "id": "process-nginx"
+          },
+          {
+            "position": { "x": 300, "y": 280 },
+            "size": { "width": 140, "height": 100 },
+            "shape": "process",
+            "zIndex": 2,
+            "data": { "name": "Bait app", "type": "tm.Process", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-bait-xss", "title": "Reflected input in responses", "status": "Mitigated", "severity": "Medium", "type": "Tampering", "description": "The search term is reflected in the page.", "mitigation": "The bait app HTML-escapes reflected input; credential check is constant-time.", "modelType": "STRIDE" }
+            ] },
+            "id": "process-bait"
+          },
+          {
+            "position": { "x": 300, "y": 430 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "store",
+            "zIndex": 2,
+            "data": { "name": "nginx-logs volume", "type": "tm.Store", "outOfScope": false, "isALog": true, "hasOpenThreats": true, "threats": [
+              { "id": "t-log-tamper", "title": "Collector tampers with evidence", "status": "Mitigated", "severity": "Medium", "type": "Tampering", "description": "A compromised collector could alter or delete the log.", "mitigation": "The collector mounts the volume read-only.", "modelType": "STRIDE" }
+            ] },
+            "id": "store-log"
+          },
+          {
+            "position": { "x": 680, "y": 80 },
+            "size": { "width": 140, "height": 100 },
+            "shape": "process",
+            "zIndex": 2,
+            "data": { "name": "Collector", "type": "tm.Process", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-dup", "title": "Duplicate or lost events after restart", "status": "Mitigated", "severity": "Medium", "type": "Repudiation", "description": "A crash mid-batch could double-count or drop events, skewing detections.", "mitigation": "Events and the file offset are committed in one transaction; request_id is unique.", "modelType": "STRIDE" },
+              { "id": "t-dos-line", "title": "Oversized or malformed line stalls ingestion", "status": "Mitigated", "severity": "Medium", "type": "Denial of service", "description": "A crafted line could block the collector or crash it.", "mitigation": "Malformed and oversized lines go to rejected_lines with their raw bytes; ingestion continues.", "modelType": "STRIDE" }
+            ] },
+            "id": "process-collector"
+          },
+          {
+            "position": { "x": 680, "y": 230 },
+            "size": { "width": 140, "height": 100 },
+            "shape": "process",
+            "zIndex": 2,
+            "data": { "name": "Rule engine", "type": "tm.Process", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-fp", "title": "Legitimate traffic raises alerts", "status": "Mitigated", "severity": "Low", "type": "Denial of service", "description": "Noisy false positives bury real detections.", "mitigation": "Thresholds calibrated against the deterministic simulator; verified no alerts on lab history.", "modelType": "STRIDE" }
+            ] },
+            "id": "process-engine"
+          },
+          {
+            "position": { "x": 680, "y": 420 },
+            "size": { "width": 140, "height": 100 },
+            "shape": "process",
+            "zIndex": 2,
+            "data": { "name": "API", "type": "tm.Process", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-authz", "title": "Unauthenticated access to triage data", "status": "Mitigated", "severity": "High", "type": "Elevation of privilege", "description": "Alerts, incidents and events exposed without login.", "mitigation": "Every route except health and login requires a session; HttpOnly + SameSite=strict cookie; login rate-limited.", "modelType": "STRIDE" },
+              { "id": "t-sqli-api", "title": "SQL injection through filters", "status": "Mitigated", "severity": "High", "type": "Tampering", "description": "Filter values reaching SQL.", "mitigation": "All values are bound parameters; filters only select between fixed clauses; inputs validated.", "modelType": "STRIDE" },
+              { "id": "t-audit", "title": "Status change without a trail", "status": "Mitigated", "severity": "Medium", "type": "Repudiation", "description": "An analyst could change a verdict untraceably.", "mitigation": "Status change and audit row are written in one transaction; audit_log is append-only for siem_api.", "modelType": "STRIDE" }
+            ] },
+            "id": "process-api"
+          },
+          {
+            "position": { "x": 900, "y": 420 },
+            "size": { "width": 140, "height": 100 },
+            "shape": "process",
+            "zIndex": 2,
+            "data": { "name": "Dashboard", "type": "tm.Process", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-stored-xss", "title": "Stored XSS from event data", "status": "Mitigated", "severity": "High", "type": "Elevation of privilege", "description": "A <script> payload in a User-Agent or URL could execute in the analyst's browser.", "mitigation": "React escapes all event data as text, under a strict Content-Security-Policy with per-request nonce.", "modelType": "STRIDE" }
+            ] },
+            "id": "process-dashboard"
+          },
+          {
+            "position": { "x": 900, "y": 230 },
+            "size": { "width": 150, "height": 90 },
+            "shape": "store",
+            "zIndex": 2,
+            "data": { "name": "PostgreSQL", "type": "tm.Store", "outOfScope": false, "hasOpenThreats": true, "threats": [
+              { "id": "t-leastpriv", "title": "A service does more than its job", "status": "Mitigated", "severity": "High", "type": "Elevation of privilege", "description": "A compromised service reads or alters data beyond its role.", "mitigation": "Per-service users with table-, column- and row-level grants; no DELETE anywhere; covered by tests.", "modelType": "STRIDE" },
+              { "id": "t-reach", "title": "Attacker reaches the database", "status": "Mitigated", "severity": "High", "type": "Information disclosure", "description": "The exposed app is used as a pivot to the database.", "mitigation": "The database is on the siem network, unreachable from the lab network; no host port.", "modelType": "STRIDE" }
+            ] },
+            "id": "store-db"
+          },
+
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "actor-attacker" }, "target": { "cell": "process-nginx" }, "vertices": [], "data": { "name": "HTTP requests / attacks", "type": "tm.Flow", "isEncrypted": false, "protocol": "HTTP", "hasOpenThreats": false }, "id": "flow-att-nginx" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "process-nginx" }, "target": { "cell": "process-bait" }, "vertices": [], "data": { "name": "proxy_pass", "type": "tm.Flow", "isEncrypted": false, "protocol": "HTTP", "hasOpenThreats": false }, "id": "flow-nginx-bait" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "process-nginx" }, "target": { "cell": "store-log" }, "vertices": [], "data": { "name": "JSON access log", "type": "tm.Flow", "isEncrypted": false, "hasOpenThreats": false }, "id": "flow-nginx-log" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "store-log" }, "target": { "cell": "process-collector" }, "vertices": [], "data": { "name": "tail (read-only)", "type": "tm.Flow", "isEncrypted": false, "hasOpenThreats": false }, "id": "flow-log-collector" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "process-collector" }, "target": { "cell": "store-db" }, "vertices": [], "data": { "name": "events + checkpoint (1 tx)", "type": "tm.Flow", "isEncrypted": false, "protocol": "SQL", "hasOpenThreats": false }, "id": "flow-collector-db" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "process-engine" }, "target": { "cell": "store-db" }, "vertices": [], "data": { "name": "read events / write alerts", "type": "tm.Flow", "isEncrypted": false, "protocol": "SQL", "hasOpenThreats": false }, "id": "flow-engine-db" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "process-api" }, "target": { "cell": "store-db" }, "vertices": [], "data": { "name": "read / update status / audit", "type": "tm.Flow", "isEncrypted": false, "protocol": "SQL", "hasOpenThreats": false }, "id": "flow-api-db" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "process-dashboard" }, "target": { "cell": "process-api" }, "vertices": [], "data": { "name": "/api (cookie session)", "type": "tm.Flow", "isEncrypted": true, "protocol": "HTTP", "hasOpenThreats": false }, "id": "flow-dash-api" },
+          { "shape": "flow", "zIndex": 3, "source": { "cell": "actor-analyst" }, "target": { "cell": "process-dashboard" }, "vertices": [], "data": { "name": "sign in / triage", "type": "tm.Flow", "isEncrypted": true, "protocol": "HTTP", "hasOpenThreats": false }, "id": "flow-analyst-dash" }
+        ]
+      }
+    ]
+  }
+}

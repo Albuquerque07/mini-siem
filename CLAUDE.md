@@ -32,6 +32,6 @@ SIEM para tráfego web. O caminho é log JSON do nginx → coletor → evento EC
 
 ## Convenções
 
-- Python 3.12, mypy strict, ruff. Código e comentários em português; README em inglês.
+- Python 3.12, mypy strict, ruff. Código, comentários e documentação em português.
 - Nada pela metade na `main`: ou o item está completo (código, teste, doc), ou não entra.
 - Diário em `docs/diario/DD-MM-AAAA.md`: escrito pelo autor, a IA não edita.

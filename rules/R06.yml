@@ -1,0 +1,9 @@
+id: R06
+name: Scanner conhecido
+type: pattern
+severity: media
+mitre: T1595.002
+fields: [user_agent]
+patterns:
+  - "\\b(sqlmap|nikto|hydra|ffuf)\\b"
+  - "fuzz faster u fool"
