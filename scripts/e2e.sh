@@ -5,7 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-COMPOSE="docker compose"
 BASE="http://127.0.0.1:3000"
 
 echo ">> subindo a stack"
@@ -17,10 +16,10 @@ for _ in $(seq 1 30); do
 done
 
 echo ">> rodando os cenários de ataque"
-$COMPOSE --profile attack run --rm --build attacker all
+make attack-all
 
 echo ">> gerando o relatório de cobertura"
-$COMPOSE --profile attack run --rm --build coverage
+make coverage
 echo
 cat reports/coverage.md
 echo

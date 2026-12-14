@@ -68,8 +68,9 @@ attack: ## Roda um cenário: make attack name=sqli
 	@test -n "$(name)" || { echo "uso: make attack name=<cenário>"; exit 1; }
 	$(COMPOSE) --profile attack run --rm --build attacker $(name)
 
+# Com o uid do host: reports/ é um bind mount do seu usuário, e o uid da imagem não grava nele.
 coverage: ## Gera reports/coverage.md a partir do que os ataques produziram
-	$(COMPOSE) --profile attack run --rm --build coverage
+	$(COMPOSE) --profile attack run --rm --build --user "$$(id -u):$$(id -g)" coverage
 
 test-db: ## Testes contra o banco real (privilégios e restrições)
 	$(COMPOSE) --profile test run --rm --build db-tests

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -157,6 +158,10 @@ def render(scenarios: list[Scenario], rows: list[dict[str, Any]], fps: int) -> s
 
 def main() -> int:
     scenarios = load_scenarios()
+    # Sem cenários o relatório sai vazio e sem nenhum ❌: o make e2e passaria sem testar nada.
+    if not scenarios:
+        print(f"nenhum cenário em {SCENARIOS}", file=sys.stderr)
+        return 1
     runs = load_runs()
     rows: list[dict[str, Any]] = []
     with connect() as conn:
