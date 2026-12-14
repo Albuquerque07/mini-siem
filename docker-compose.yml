@@ -131,7 +131,9 @@ services:
       SIEM_API_PASSWORD: ${SIEM_API_PASSWORD:?defina SIEM_API_PASSWORD no .env}
       DASHBOARD_USER: ${DASHBOARD_USER:-analista}
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?defina DASHBOARD_PASSWORD no .env}
-      TRUST_PROXY: "true"
+      # O rewrite do Next só repassa o X-Forwarded-For do navegador, sem proxy que o
+      # reescreva; confiar nele deixaria o cliente forjar o IP da auditoria. Usa o peer.
+      TRUST_PROXY: "false"
     depends_on:
       migrate: { condition: service_completed_successfully }
     networks: [siem]
