@@ -2,5 +2,5 @@ scenario: recon-then-attack
 tool: ffuf + hydra
 description: Varredura e, em seguida, força bruta do mesmo IP; abre incidente de correlação.
 expect:
-  rules: [R05, R03]   # R06 também dispara (UAs)
+  rules: [R05, R03]   # R06 também dispara (UAs), mas não entra na C02
   incident: C02

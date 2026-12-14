@@ -61,13 +61,18 @@ def get_alert(conn: Conn, alert_id: int) -> DictRow | None:
     ).fetchone()
 
 
-def list_incidents(conn: Conn, status: str | None) -> list[DictRow]:
+def list_incidents(
+    conn: Conn, status: str | None, limit: int, offset: int
+) -> tuple[list[DictRow], int]:
     where = "status = %(status)s" if status else "TRUE"
-    return conn.execute(
+    params = {"status": status, "limit": limit, "offset": offset}
+    rows = conn.execute(
         f"SELECT {INCIDENT_COLUMNS} FROM incidents WHERE {where}"  # noqa: S608
-        " ORDER BY last_seen DESC, id DESC LIMIT 200",
-        {"status": status},
+        " ORDER BY last_seen DESC, id DESC LIMIT %(limit)s OFFSET %(offset)s",
+        params,
     ).fetchall()
+    total = conn.execute(f"SELECT count(*) AS n FROM incidents WHERE {where}", params).fetchone()  # noqa: S608
+    return rows, int(total["n"]) if total else 0
 
 
 def get_incident(conn: Conn, incident_id: int) -> DictRow | None:

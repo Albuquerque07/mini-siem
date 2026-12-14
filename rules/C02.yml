@@ -3,6 +3,8 @@ name: Reconhecimento seguido de ataque
 type: sequence
 severity: critica
 mitre: [T1595, T1110, T1190]
-first: [R05, R06]
+# Só R05 (varredura por comportamento). R06 fica de fora: o User-Agent de sqlmap ou Hydra
+# dispararia R06 e R04/R03 com a mesma ferramenta, e a correlação contaria o ataque duas vezes.
+first: [R05]
 then: [R03, R04]
 within: 30m

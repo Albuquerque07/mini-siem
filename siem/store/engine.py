@@ -18,31 +18,57 @@ EVENT_COLUMNS = """
     url_decoded2, status, user_agent
 """
 
-UPSERT_ALERT = """
+# Atualiza o aberto e só insere se não houver um. Com INSERT ... ON CONFLICT DO UPDATE,
+# cada atualização gastaria um valor da IDENTITY, e os ids no painel pulariam (1, 175...).
+# Sem corrida: só o motor insere, e há um único motor.
+UPDATE_ALERT = """
+    UPDATE alerts
+    SET hit_count = hit_count + 1,
+        last_seen = GREATEST(last_seen, %(ts)s),
+        last_event_id = %(event_id)s,
+        updated_at = now()
+    WHERE rule_id = %(rule_id)s AND source_ip = %(ip)s AND status <> 'fechado'
+    RETURNING id
+"""
+
+INSERT_ALERT = """
     INSERT INTO alerts (rule_id, rule_name, severity, mitre_technique, source_ip,
         first_seen, last_seen, first_event_id, last_event_id)
     VALUES (%(rule_id)s, %(name)s, %(severity)s, %(mitre)s, %(ip)s,
         %(ts)s, %(ts)s, %(event_id)s, %(event_id)s)
-    ON CONFLICT (rule_id, source_ip) WHERE status <> 'fechado' DO UPDATE
-    SET hit_count = alerts.hit_count + 1,
-        last_seen = GREATEST(alerts.last_seen, excluded.last_seen),
-        last_event_id = excluded.last_event_id,
-        updated_at = now()
     RETURNING id
 """
 
-UPSERT_INCIDENT = """
+UPDATE_INCIDENT = """
+    UPDATE incidents SET last_seen = GREATEST(last_seen, %(ts)s), updated_at = now()
+    WHERE correlation_id = %(id)s AND source_ip = %(ip)s AND status <> 'fechado'
+    RETURNING id
+"""
+
+INSERT_INCIDENT = """
     INSERT INTO incidents (correlation_id, title, severity, mitre_techniques, source_ip,
         first_seen, last_seen)
     VALUES (%(id)s, %(name)s, %(severity)s, %(mitre)s, %(ip)s, %(ts)s, %(ts)s)
-    ON CONFLICT (correlation_id, source_ip) WHERE status <> 'fechado' DO UPDATE
-    SET last_seen = GREATEST(incidents.last_seen, excluded.last_seen), updated_at = now()
     RETURNING id
 """
 
+# Fechar um incidente não fecha os alertas dele: um alerta ainda aberto, preso a um
+# incidente fechado, passa para o incidente aberto agora.
 LINK_ALERTS = """
-    UPDATE alerts SET incident_id = %s, updated_at = now()
-    WHERE source_ip = %s AND rule_id = ANY(%s) AND status <> 'fechado' AND incident_id IS NULL
+    UPDATE alerts SET incident_id = %(incident)s, updated_at = now()
+    WHERE source_ip = %(ip)s AND rule_id = ANY(%(rules)s) AND status <> 'fechado'
+      AND (incident_id IS NULL OR EXISTS (
+          SELECT 1 FROM incidents i WHERE i.id = alerts.incident_id AND i.status = 'fechado'))
+"""
+
+# Os alertas e incidentes guardam só o agregado (hit_count, last_seen); cada disparo
+# fica aqui, para saber quando ele aconteceu.
+INSERT_ALERT_HIT = """
+    INSERT INTO alert_hits (alert_id, event_id, ts) VALUES (%s, %s, %s)
+"""
+
+INSERT_INCIDENT_HIT = """
+    INSERT INTO incident_hits (incident_id, event_id, ts) VALUES (%s, %s, %s)
 """
 
 
@@ -90,10 +116,6 @@ class PostgresEngineStore:
         ).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
-    def latest_event_ts(self) -> datetime | None:
-        row = self._conn.execute("SELECT max(ts) FROM events").fetchone()
-        return row[0] if row else None
-
     def commit(
         self,
         last_event_id: int,
@@ -103,8 +125,10 @@ class PostgresEngineStore:
         """Alertas, incidentes e checkpoint numa transação, como no coletor."""
         with self._conn.transaction(), self._conn.cursor() as cur:
             for hit, rule in hits:
-                cur.execute(
-                    UPSERT_ALERT,
+                alert_id = _update_or_insert(
+                    cur,
+                    UPDATE_ALERT,
+                    INSERT_ALERT,
                     {
                         "rule_id": rule.id,
                         "name": rule.name,
@@ -115,6 +139,7 @@ class PostgresEngineStore:
                         "event_id": hit.event_id,
                     },
                 )
+                cur.execute(INSERT_ALERT_HIT, (alert_id, hit.event_id, hit.ts))
             for inc, corr in incidents:
                 self._incident(cur, inc, corr)
             cur.execute(
@@ -125,8 +150,10 @@ class PostgresEngineStore:
             )
 
     def _incident(self, cur: Cursor[TupleRow], inc: IncidentHit, corr: SequenceRule) -> None:
-        cur.execute(
-            UPSERT_INCIDENT,
+        incident_id = _update_or_insert(
+            cur,
+            UPDATE_INCIDENT,
+            INSERT_INCIDENT,
             {
                 "id": corr.id,
                 "name": corr.name,
@@ -136,7 +163,19 @@ class PostgresEngineStore:
                 "ts": inc.ts,
             },
         )
-        row = cur.fetchone()
-        if row is None:  # RETURNING de um upsert sempre devolve a linha
-            raise RuntimeError("upsert de incidente sem retorno")
-        cur.execute(LINK_ALERTS, (row[0], inc.source_ip, sorted(corr.first | corr.then)))
+        cur.execute(INSERT_INCIDENT_HIT, (incident_id, inc.event_id, inc.ts))
+        cur.execute(
+            LINK_ALERTS,
+            {"incident": incident_id, "ip": inc.source_ip, "rules": sorted(corr.first | corr.then)},
+        )
+
+
+def _update_or_insert(
+    cur: Cursor[TupleRow], update: str, insert: str, params: dict[str, object]
+) -> int:
+    row = cur.execute(update.encode(), params).fetchone()
+    if row is None:
+        row = cur.execute(insert.encode(), params).fetchone()
+    if row is None:  # INSERT ... RETURNING sempre devolve a linha
+        raise RuntimeError("insert sem retorno")
+    return int(row[0])

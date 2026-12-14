@@ -62,8 +62,8 @@ detectou. O mini-siem fica no meio: observa o tráfego e dá suporte à triagem.
   login com erro ocasional).
 - **Coletor** e **Motor de regras** — o núcleo do SIEM: ingestão com checkpoint e detecção.
 - **API** (FastAPI) e **Painel** (Next.js) — autenticação e triagem.
-- **PostgreSQL 16** — eventos, alertas, incidentes, checkpoints, linhas rejeitadas e
-  auditoria.
+- **PostgreSQL 16** — eventos, alertas, incidentes (com o histórico de disparos de cada
+  um), checkpoints, linhas rejeitadas e auditoria.
 
 A separação em duas redes é deliberada: o laboratório (alvos, tráfego e ataques) não tem
 rota até a rede `siem`, de modo que um comprometimento da aplicação-isca não alcança o
@@ -103,7 +103,7 @@ fixture positiva e uma negativa que rodam no CI.
 | R05 | Varredura de rotas        | ≥ N respostas `404` em caminhos distintos na janela        | T1595.003           |
 | R06 | Scanner conhecido         | User-Agent de sqlmap, Nikto, ffuf ou Hydra                 | T1595.002           |
 | R07 | Pico de requisições       | Taxa por IP acima de N por segundo                         | T1499               |
-| C02 | Reconhecimento e ataque   | R05/R06 seguida de R03/R04 do mesmo IP abre um incidente   | T1595 → T1110/T1190 |
+| C02 | Reconhecimento e ataque   | R05 seguida de R03/R04 do mesmo IP abre um incidente       | T1595 → T1110/T1190 |
 
 Os limiares são calibrados contra o tráfego do simulador, de modo que o tráfego legítimo
 não gera alertas — verificado no histórico de log do próprio laboratório.
@@ -162,7 +162,8 @@ make e2e          # teste de ponta a ponta local: sobe, ataca e confere a cobert
   eventos de volta; a API só muda status e veredito; a auditoria é somente-acréscimo para
   todos. Cada restrição tem teste.
 - **Deduplicação e correlação no esquema.** Um índice único parcial garante um alerta aberto
-  por regra e IP; disparos repetidos viram um upsert que soma `hit_count`. Uma restrição
+  por regra e IP; disparos repetidos somam `hit_count` no alerta aberto, e cada disparo fica
+  registrado em `alert_hits`. Uma restrição
   `CHECK` torna impossível um alerta fechado sem veredito.
 - **Defesa em profundidade na interface.** O painel nunca expõe o banco; o navegador só fala
   com o Next.js, que repassa `/api` pela rede interna. Dados de evento são renderizados como
@@ -170,9 +171,14 @@ make e2e          # teste de ponta a ponta local: sobe, ataca e confere a cobert
 
 ## Limitações
 
-- O coletor trata truncamento de arquivo, mas não rotação por renomeação; o nginx do
-  laboratório não rotaciona, então isso não é exercitado aqui.
+- O coletor percebe truncamento e troca de arquivo (inode novo), mas não lê o arquivo
+  rotacionado: o que o nginx gravar nele entre a renomeação e a reabertura do log se perde.
+  O nginx do laboratório não rotaciona, então isso não é exercitado aqui.
 - Uma única conta de analista, definida no `.env`; sem papéis ou múltiplos usuários.
+- O bloqueio após 10 senhas erradas vale para a conta, não por origem: quem alcança o painel
+  consegue bloquear o analista por 5 minutos. Bloquear por IP exigiria um IP confiável, e a
+  API só vê o contêiner do painel (por isso é esse o IP gravado na auditoria; o
+  `X-Forwarded-For` é ignorado, porque o navegador o forjaria).
 - As sessões vivem na memória da API, então reiniciar a API desconecta todos.
 - As janelas do motor vivem na memória e são reconstruídas a partir dos eventos recentes no
   reinício; não são particionadas, logo há uma única instância do motor.

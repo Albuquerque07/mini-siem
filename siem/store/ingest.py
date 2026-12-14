@@ -16,7 +16,7 @@ from siem.store.db import Connection
 @dataclass(frozen=True, slots=True)
 class Checkpoint:
     position: int
-    file_size: int
+    inode: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,9 +52,9 @@ INSERT_REJECTED = """
 """
 
 UPSERT_CHECKPOINT = """
-    INSERT INTO checkpoints (name, position, file_size) VALUES (%s, %s, %s)
+    INSERT INTO checkpoints (name, position, file_inode) VALUES (%s, %s, %s)
     ON CONFLICT (name) DO UPDATE
-    SET position = excluded.position, file_size = excluded.file_size, updated_at = now()
+    SET position = excluded.position, file_inode = excluded.file_inode, updated_at = now()
 """
 
 
@@ -64,9 +64,9 @@ class PostgresIngestStore:
 
     def load_checkpoint(self, name: str) -> Checkpoint | None:
         row = self._conn.execute(
-            "SELECT position, file_size FROM checkpoints WHERE name = %s", (name,)
+            "SELECT position, file_inode FROM checkpoints WHERE name = %s", (name,)
         ).fetchone()
-        return Checkpoint(row[0], row[1] or 0) if row else None
+        return Checkpoint(row[0], row[1]) if row else None
 
     def commit_batch(
         self,
@@ -86,7 +86,7 @@ class PostgresIngestStore:
             self._save_checkpoint(cur, name, checkpoint)
 
     def _save_checkpoint(self, cur: Cursor[TupleRow], name: str, cp: Checkpoint) -> None:
-        cur.execute(UPSERT_CHECKPOINT, (name, cp.position, cp.file_size))
+        cur.execute(UPSERT_CHECKPOINT, (name, cp.position, cp.inode))
 
 
 def _event_row(e: Event) -> tuple[object, ...]:

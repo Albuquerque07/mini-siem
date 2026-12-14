@@ -72,6 +72,7 @@ class Engine:
         self.store.commit(events[-1].id, hits, incidents)
         self.position = events[-1].id
         self.detector.prune(events[-1].ts)
+        self.correlator.prune(events[-1].ts)
         if hits:
             log.info("%d disparo(s), %d incidente(s)", len(hits), len(incidents))
         return len(events)

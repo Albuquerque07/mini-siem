@@ -1,7 +1,8 @@
 import Link from "next/link";
+import Pager from "@/components/Pager";
 import Shell from "@/components/Shell";
 import Severity from "@/components/Severity";
-import { Alert, api, fmt } from "@/lib/api";
+import { Alert, ApiError, PAGE_SIZE, api, fmt, pageOffset } from "@/lib/api";
 
 type Search = Promise<Record<string, string | undefined>>;
 const FILTERS = ["status", "rule_id", "severity", "source_ip"] as const;
@@ -10,7 +11,17 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
   const params = await searchParams;
   const query = new URLSearchParams();
   for (const key of FILTERS) if (params[key]) query.set(key, params[key]);
-  const data = await api<{ items: Alert[]; total: number }>(`/api/alerts?${query}`);
+  const offset = pageOffset(params.offset);
+
+  // Filtro inválido (IP malformado) volta como 422: mostra o motivo em vez da página de erro.
+  let data: { items: Alert[]; total: number } = { items: [], total: 0 };
+  let error: string | null = null;
+  try {
+    data = await api(`/api/alerts?${query}&limit=${PAGE_SIZE}&offset=${offset}`);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 422) throw err;
+    error = err.detail;
+  }
 
   return (
     <Shell>
@@ -32,6 +43,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
         <input name="source_ip" placeholder="IP de origem" defaultValue={params.source_ip ?? ""} />
         <button>Filtrar</button>
       </form>
+      {error && <p className="error">{error}</p>}
       <table>
         <thead>
           <tr>
@@ -56,6 +68,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Searc
           )}
         </tbody>
       </table>
+      <Pager total={data.total} offset={offset} query={query} path="/" />
     </Shell>
   );
 }

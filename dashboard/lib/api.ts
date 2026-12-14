@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 const API_URL = process.env.API_URL ?? "http://api:8000";
 
@@ -45,6 +45,17 @@ export type Event = {
   referer: string;
 };
 
+export const PAGE_SIZE = 50;
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(detail);
+  }
+}
+
 // Chamada feita no servidor do painel, repassando o cookie de sessão do usuário.
 export async function api<T>(path: string): Promise<T> {
   const cookieHeader = (await cookies()).toString();
@@ -53,9 +64,24 @@ export async function api<T>(path: string): Promise<T> {
     cache: "no-store",
   });
   if (res.status === 401) redirect("/login");
-  if (res.status === 404) throw new Error("não encontrado");
-  if (!res.ok) throw new Error(`API respondeu ${res.status}`);
+  if (res.status === 404) notFound();
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    const detail = typeof body.detail === "string" ? body.detail : `API respondeu ${res.status}`;
+    throw new ApiError(res.status, detail);
+  }
   return (await res.json()) as T;
+}
+
+// Id de rota que não é número nunca existe: 404 em vez de repassar e receber 422.
+export function idOr404(id: string): string {
+  if (!/^[0-9]{1,18}$/.test(id)) notFound();
+  return id;
+}
+
+export function pageOffset(value: string | undefined): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 export function fmt(ts: string): string {

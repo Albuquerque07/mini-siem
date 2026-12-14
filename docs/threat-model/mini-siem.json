@@ -42,7 +42,7 @@
             "shape": "actor",
             "zIndex": 2,
             "data": { "name": "Attacker", "type": "tm.Actor", "outOfScope": false, "hasOpenThreats": true, "threats": [
-              { "id": "t-spoof-ua", "title": "Scanner hides behind a benign User-Agent", "status": "Mitigated", "severity": "Medium", "type": "Spoofing", "description": "An attacker sets a browser-like User-Agent so R06 does not match.", "mitigation": "R06 is one signal among several; R03/R04/R05/R07 detect the behavior regardless of User-Agent, and C02 correlates recon with attack.", "modelType": "STRIDE" }
+              { "id": "t-spoof-ua", "title": "Scanner hides behind a benign User-Agent", "status": "Mitigated", "severity": "Medium", "type": "Spoofing", "description": "An attacker sets a browser-like User-Agent so R06 does not match.", "mitigation": "R06 is one signal among several; R03/R04/R05/R07 detect the behavior regardless of User-Agent, and C02 correlates behavioral recon (R05, distinct-path 404s) with attack, so it does not depend on the User-Agent either.", "modelType": "STRIDE" }
             ] },
             "id": "actor-attacker"
           },

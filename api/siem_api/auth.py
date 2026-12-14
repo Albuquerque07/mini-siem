@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hmac
 import secrets
+import threading
 import time
 from dataclasses import dataclass, field
+from typing import Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -22,6 +24,7 @@ class Auth:
     sessions: dict[str, tuple[str, float]] = field(default_factory=dict)
     failures: list[float] = field(default_factory=list)
     hasher: PasswordHasher = field(default_factory=PasswordHasher)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @classmethod
     def from_password(cls, user: str, password: str) -> Auth:
@@ -32,6 +35,14 @@ class Auth:
         now = time.monotonic() if now is None else now
         self.failures = [t for t in self.failures if now - t < LOCKOUT]
         return len(self.failures) >= MAX_FAILURES
+
+    def attempt(self, user: str, password: str) -> Literal["ok", "falha", "bloqueado"]:
+        # O FastAPI roda as rotas síncronas em threads: sem a trava, várias tentativas
+        # simultâneas passariam por locked() antes de qualquer uma registrar a falha.
+        with self._lock:
+            if self.locked():
+                return "bloqueado"
+            return "ok" if self.verify(user, password) else "falha"
 
     def verify(self, user: str, password: str) -> bool:
         # Argon2 roda sempre, mesmo com usuário errado: o tempo de resposta não revela

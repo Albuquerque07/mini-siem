@@ -1,13 +1,19 @@
 import Link from "next/link";
+import Pager from "@/components/Pager";
 import Severity from "@/components/Severity";
 import Shell from "@/components/Shell";
-import { Incident, api, fmt } from "@/lib/api";
+import { Incident, PAGE_SIZE, api, fmt, pageOffset } from "@/lib/api";
 
-export default async function IncidentsPage() {
-  const data = await api<{ items: Incident[] }>("/api/incidents");
+type Search = Promise<Record<string, string | undefined>>;
+
+export default async function IncidentsPage({ searchParams }: { searchParams: Search }) {
+  const offset = pageOffset((await searchParams).offset);
+  const data = await api<{ items: Incident[]; total: number }>(
+    `/api/incidents?limit=${PAGE_SIZE}&offset=${offset}`,
+  );
   return (
     <Shell>
-      <h1>Incidentes</h1>
+      <h1>Incidentes <span className="muted">({data.total})</span></h1>
       <table>
         <thead>
           <tr><th>Correlação</th><th>Severidade</th><th>IP</th><th>MITRE</th><th>Última vez</th><th>Status</th></tr>
@@ -28,6 +34,7 @@ export default async function IncidentsPage() {
           )}
         </tbody>
       </table>
+      <Pager total={data.total} offset={offset} query={new URLSearchParams()} path="/incidents" />
     </Shell>
   );
 }

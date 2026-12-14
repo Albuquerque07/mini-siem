@@ -27,6 +27,13 @@ class Correlator:
                 seen = self.last_first.get((rule.id, hit.source_ip))
                 # Só conta reconhecimento ANTES do ataque e dentro da janela.
                 if seen is not None and seen <= hit.ts <= seen + rule.within:
-                    incidents.append(IncidentHit(rule.id, hit.source_ip, hit.ts))
+                    incidents.append(IncidentHit(rule.id, hit.source_ip, hit.ts, hit.event_id))
         self.remember(hit.rule_id, hit.source_ip, hit.ts)
         return incidents
+
+    def prune(self, now: datetime) -> None:
+        """Esquece reconhecimentos que já não abrem incidente (fora da janela `within`)."""
+        within = {rule.id: rule.within for rule in self.rules}
+        stale = [key for key, ts in self.last_first.items() if ts + within[key[0]] < now]
+        for key in stale:
+            del self.last_first[key]

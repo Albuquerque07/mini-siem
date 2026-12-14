@@ -3,11 +3,11 @@ import Events from "@/components/Events";
 import Severity from "@/components/Severity";
 import Shell from "@/components/Shell";
 import Triage from "@/components/Triage";
-import { Event, Incident, api, fmt } from "@/lib/api";
+import { Event, Incident, api, fmt, idOr404 } from "@/lib/api";
 
 export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const inc = await api<Incident>(`/api/incidents/${encodeURIComponent(id)}`);
+  const id = idOr404((await params).id);
+  const inc = await api<Incident>(`/api/incidents/${id}`);
   const events = await api<{ items: Event[] }>(
     `/api/events?source_ip=${encodeURIComponent(inc.source_ip)}&limit=100`,
   );

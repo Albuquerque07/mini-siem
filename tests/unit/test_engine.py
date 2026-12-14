@@ -120,6 +120,16 @@ def test_sequence_requires_order_and_window(tmp_path: Path) -> None:
     assert c.process(Hit("P1", ip, T0 + timedelta(minutes=10), 5)) == []
 
 
+def test_correlator_forgets_recon_outside_window(tmp_path: Path) -> None:
+    rs = ruleset(tmp_path, T1=COUNT, P1=PATTERN, S1=SEQ)
+    c = Correlator(rs.correlations)
+    c.process(Hit("T1", "10.0.0.9", T0, 1))
+    c.prune(T0 + timedelta(minutes=4))
+    assert c.last_first
+    c.prune(T0 + timedelta(minutes=6))
+    assert c.last_first == {}
+
+
 def test_prune_drops_idle_windows(tmp_path: Path) -> None:
     d = Detector(ruleset(tmp_path, T1=COUNT))
     d.process(ev(0, status=404))

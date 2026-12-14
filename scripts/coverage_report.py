@@ -28,7 +28,9 @@ OUT = ROOT / "reports" / "coverage.md"
 
 ATTACKER_IP = os.environ.get("ATTACKER_IP", "10.77.0.66")
 SIMULATOR_CIDR = os.environ.get("SIMULATOR_CIDR", "10.77.0.11/32,10.77.0.12/32,10.77.0.13/32")
-GRACE = timedelta(seconds=30)  # o motor pode levar alguns segundos após o fim do ataque
+# Folga no fim da janela pelo horário do evento. Precisa ser menor que a pausa entre
+# cenários (2 s em lab/attacker/run.py), senão o disparo de um cai na janela do anterior.
+SLACK = timedelta(seconds=1)
 
 
 @dataclass
@@ -78,27 +80,41 @@ def parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
+# Pelos disparos, não por alerts.last_seen: um alerta aberto é reaproveitado pelos cenários
+# seguintes, e o last_seen dele sai da janela do cenário que o abriu. Sem janela (sem
+# attack-run.json), start é nulo e vale qualquer disparo.
+
+
 def alerts_in_window(
     conn: psycopg.Connection[tuple[Any, ...]], start: datetime | None, end: datetime | None
 ) -> list[tuple[str, datetime]]:
-    if start and end:
-        rows = conn.execute(
-            "SELECT rule_id, created_at FROM alerts"
-            " WHERE source_ip = %s::inet AND last_seen BETWEEN %s AND %s",
-            (ATTACKER_IP, start, end + GRACE),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT rule_id, created_at FROM alerts WHERE source_ip = %s::inet",
-            (ATTACKER_IP,),
-        ).fetchall()
+    """(regra, quando o motor gravou) de cada disparo contra o atacante na janela."""
+    rows = conn.execute(
+        "SELECT a.rule_id, h.created_at FROM alert_hits h JOIN alerts a ON a.id = h.alert_id"
+        " WHERE a.source_ip = %(ip)s::inet"
+        " AND (%(start)s::timestamptz IS NULL OR h.ts BETWEEN %(start)s AND %(end)s)",
+        {"ip": ATTACKER_IP, "start": start, "end": end + SLACK if end else None},
+    ).fetchall()
     return [(str(r[0]), r[1]) for r in rows]
 
 
-def incident_fired(conn: psycopg.Connection[tuple[Any, ...]], correlation_id: str) -> bool:
+def incident_fired(
+    conn: psycopg.Connection[tuple[Any, ...]],
+    correlation_id: str,
+    start: datetime | None,
+    end: datetime | None,
+) -> bool:
     row = conn.execute(
-        "SELECT 1 FROM incidents WHERE source_ip = %s::inet AND correlation_id = %s LIMIT 1",
-        (ATTACKER_IP, correlation_id),
+        "SELECT 1 FROM incident_hits h JOIN incidents i ON i.id = h.incident_id"
+        " WHERE i.source_ip = %(ip)s::inet AND i.correlation_id = %(id)s"
+        " AND (%(start)s::timestamptz IS NULL OR h.ts BETWEEN %(start)s AND %(end)s)"
+        " LIMIT 1",
+        {
+            "ip": ATTACKER_IP,
+            "id": correlation_id,
+            "start": start,
+            "end": end + SLACK if end else None,
+        },
     ).fetchone()
     return row is not None
 
@@ -154,7 +170,7 @@ def main() -> int:
             expected = set(sc.expected_rules)
             ok = expected.issubset(obtained)
             if sc.expected_incident:
-                inc = incident_fired(conn, sc.expected_incident)
+                inc = incident_fired(conn, sc.expected_incident, start, end)
                 ok = ok and inc
                 obtained_label = sorted(obtained) + ([sc.expected_incident] if inc else [])
             else:
